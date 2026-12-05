@@ -30,13 +30,14 @@ const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: STILL });
-renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.25 : 1.75));
 renderer.setSize(innerWidth, innerHeight);
 renderer.setClearColor(0xe4e2dd, 1);   // same as the home page stage: covers the poster once ready
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.autoUpdate = false;   // nothing moves but the camera: the shadows are drawn once, not every frame
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -302,8 +303,12 @@ let visible = true, running = false;
 const io = new IntersectionObserver(e => { visible = e[0].isIntersecting; kick(); });
 io.observe(renderer.domElement);
 document.addEventListener('visibilitychange', kick);
+const STEP = MOBILE ? 1000 / 30 : 0;   // phones: 30 frames a second is enough for the slow swing
+let lastT = 0;
 function frame(t) {
   if (!visible || document.hidden) { running = false; return; }
+  if (STEP && t - lastT < STEP - 2) { requestAnimationFrame(frame); return; }
+  lastT = t;
   place(t); renderer.render(scene, camera);
   if (STILL) { running = false; return; }
   requestAnimationFrame(frame);
@@ -311,6 +316,7 @@ function frame(t) {
 function kick() { if (!running && visible && !document.hidden) { running = true; requestAnimationFrame(frame); } }
 
 Promise.all(loads).then(() => {
+  renderer.shadowMap.needsUpdate = true;
   renderer.compile(scene, camera);
   place(performance.now()); renderer.render(scene, camera);
   renderer.domElement.classList.add('on');
