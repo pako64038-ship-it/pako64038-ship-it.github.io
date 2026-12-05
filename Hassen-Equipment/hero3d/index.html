@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hassen Equipment · 3D</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+canvas{display:block;width:100%;height:100%;opacity:0;transition:opacity .8s ease}
+canvas.on{opacity:1}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const Q = new URLSearchParams(location.search);
+const MODELS = Q.get('models') || 'https://ffrelrupadfuwbzjptio.supabase.co/storage/v1/object/public/media/models/';
+const STILL = Q.has('still');               // fixed frame (screenshots)
+const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
+
+// ---------- renderer ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: STILL });
+renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.setClearColor(0xe4e2dd, 1);   // same as the home page stage: covers the poster once ready
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.9;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 0.1, 100);
+const target = new THREE.Vector3(0, 0.75, 0);
+
+// ---------- room ----------
+const L = 8.4, W = 5.6, H = 3.0, T = 0.14;   // length (x), width (z), height, wall thickness
+
+function canvasTex(w, h, draw, repeat) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  if (repeat) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...repeat); }
+  return t;
+}
+// floor: large porcelain tiles, 60 cm
+const floorTex = canvasTex(512, 512, (g, w, h) => {
+  const n = 4, s = w / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const v = 118 + ((i * 7 + j * 13) % 5) * 5;
+    g.fillStyle = `rgb(${v},${v - 3},${v - 8})`; g.fillRect(i * s, j * s, s, s);
+    for (let k = 0; k < 220; k++) { g.fillStyle = `rgba(255,255,255,${Math.random() * 0.05})`; g.fillRect(i * s + Math.random() * s, j * s + Math.random() * s, 2, 2); }
+  }
+  g.strokeStyle = 'rgba(60,58,55,.9)'; g.lineWidth = 3;
+  for (let i = 0; i <= n; i++) { g.beginPath(); g.moveTo(i * s, 0); g.lineTo(i * s, h); g.stroke(); g.beginPath(); g.moveTo(0, i * s); g.lineTo(w, i * s); g.stroke(); }
+}, [L / 2.4, W / 2.4]);
+// kitchen backsplash: white subway tiles
+const tileTex = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#eef0f1'; g.fillRect(0, 0, w, h);
+  const bw = 64, bh = 32; g.strokeStyle = '#c9cdd1'; g.lineWidth = 2;
+  for (let y = 0; y < h; y += bh) { const o = (y / bh) % 2 ? bw / 2 : 0; for (let x = -bw; x < w; x += bw) g.strokeRect(x + o, y, bw, bh); }
+}, [6, 2.2]);
+// wood slats for the dining wall
+const woodTex = canvasTex(512, 512, (g, w, h) => {
+  const n = 16, s = w / n;
+  for (let i = 0; i < n; i++) {
+    const v = 120 + (i * 37 % 25);
+    g.fillStyle = `rgb(${v + 40},${v - 5},${v - 50})`; g.fillRect(i * s, 0, s - 6, h);
+    g.fillStyle = 'rgba(30,18,8,.85)'; g.fillRect(i * s + s - 6, 0, 6, h);
+    for (let k = 0; k < 30; k++) { g.fillStyle = `rgba(60,30,10,${Math.random() * 0.15})`; g.fillRect(i * s, Math.random() * h, s - 6, 1 + Math.random() * 3); }
+  }
+}, [3, 1]);
+
+const M = {
+  floor: new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.38, metalness: 0.0, envMapIntensity: 0.6 }),
+  base: new THREE.MeshStandardMaterial({ color: 0x2a2b2f, roughness: 0.8 }),
+  wall: new THREE.MeshStandardMaterial({ color: 0xe9e4dc, roughness: 0.9, envMapIntensity: 0.5 }),
+  wallDark: new THREE.MeshStandardMaterial({ color: 0x26272b, roughness: 0.85, envMapIntensity: 0.4 }),
+  tiles: new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.25, envMapIntensity: 0.7 }),
+  wood: new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.6, envMapIntensity: 0.5 }),
+  trim: new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.5, metalness: 0.4 }),
+  led: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffd9a0, emissiveIntensity: 2.2 }),
+  orange: new THREE.MeshStandardMaterial({ color: 0xd9641a, roughness: 0.42 }),
+  black: new THREE.MeshStandardMaterial({ color: 0x18191b, roughness: 0.4, metalness: 0.6 }),
+  marble: new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.15, envMapIntensity: 0.9 }),
+  pot: new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.7 }),
+  leaf: new THREE.MeshStandardMaterial({ color: 0x3c7f35, roughness: 0.7, flatShading: true }),
+  leaf2: new THREE.MeshStandardMaterial({ color: 0x2a5f2c, roughness: 0.7, flatShading: true }),
+  glow: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffe2b0, emissiveIntensity: 3 }),
+};
+
+function box(w, h, d, mat, x, y, z, cast = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m;
+}
+
+// floor slab
+box(L + 2 * T, 0.16, W + 2 * T, M.base, 0, -0.08, 0, false);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(L, W), M.floor);
+floor.rotation.x = -Math.PI / 2; floor.position.y = 0.001; floor.receiveShadow = true; scene.add(floor);
+
+// walls: each is a group with an outward normal, hidden when it faces the camera (dollhouse cut-away)
+const walls = [];
+function wall(nx, nz, len, build) {
+  const g = new THREE.Group(); build(g); scene.add(g);
+  walls.push({ g, n: new THREE.Vector3(nx, 0, nz) });
+}
+function part(g, w, h, d, mat, x, y, z) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z); m.receiveShadow = true; m.castShadow = false; g.add(m); return m;
+}
+// back wall (kitchen): tiles below, dark above, LED strip, sign
+wall(0, -1, L, g => {
+  const z = -W / 2 - T / 2;
+  part(g, L + 2 * T, H, T, M.wallDark, 0, H / 2, z);
+  part(g, L, 1.75, 0.01, M.tiles, 0, 0.875, -W / 2 + 0.005);
+  part(g, L, 0.04, 0.03, M.led, 0, H - 0.12, -W / 2 + 0.02);
+  // sign
+  const signTex = canvasTex(1024, 256, (c, w, h) => {
+    c.fillStyle = '#141416'; c.fillRect(0, 0, w, h);
+    c.strokeStyle = '#ee8a2e'; c.lineWidth = 10; c.strokeRect(14, 14, w - 28, h - 28);
+    c.fillStyle = '#ffffff'; c.font = 'bold 112px Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText('FAST FOOD', w / 2, h * 0.43);
+    c.fillStyle = '#ee8a2e'; c.font = 'bold 44px Arial, sans-serif'; c.fillText('HASSEN EQUIPMENT', w / 2, h * 0.8);
+  });
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.48), new THREE.MeshStandardMaterial({ map: signTex, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.55, roughness: 0.4 }));
+  sign.position.set(0.3, 2.5, -W / 2 + 0.02); g.add(sign);
+});
+// left wall: warm wood slats on the dining side
+wall(-1, 0, W, g => {
+  const x = -L / 2 - T / 2;
+  part(g, T, H, W, M.wall, x, H / 2, 0);
+  part(g, 0.02, 2.2, 3.2, M.wood, -L / 2 + 0.01, 1.1, 1.0);
+  part(g, 0.03, 0.04, W, M.led, -L / 2 + 0.02, H - 0.12, 0);
+});
+// right wall
+wall(1, 0, W, g => {
+  const x = L / 2 + T / 2;
+  part(g, T, H, W, M.wall, x, H / 2, 0);
+  part(g, 0.02, 2.2, 3.2, M.wood, L / 2 - 0.01, 1.1, 1.0);
+  part(g, 0.03, 0.04, W, M.led, L / 2 - 0.02, H - 0.12, 0);
+});
+// front wall: glass shop front with a dark frame (hidden while the camera looks through it)
+wall(0, 1, L, g => {
+  const z = W / 2 + T / 2;
+  part(g, L + 2 * T, 0.5, T, M.wallDark, 0, H - 0.25, z);
+  part(g, L + 2 * T, 0.12, T, M.trim, 0, 0.06, z);
+});
+
+// ---------- lights ----------
+scene.add(new THREE.HemisphereLight(0xfff6ea, 0x5b5650, 0.55));
+const sun = new THREE.DirectionalLight(0xfff1dd, 2.9);
+sun.position.set(-4, 9, 6); sun.target.position.set(0, 0, -0.5);
+sun.castShadow = true;
+sun.shadow.mapSize.set(MOBILE ? 1024 : 2048, MOBILE ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 5, bottom: -5, near: 1, far: 25 });
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02; sun.shadow.radius = 4;
+scene.add(sun, sun.target);
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.6); fill.position.set(6, 5, 4); scene.add(fill);
+
+// ---------- furniture (procedural) ----------
+const cyl = (rt, rb, h, seg = 24) => new THREE.CylinderGeometry(rt, rb, h, seg);
+function mesh(geo, mat, x, y, z, parent = scene) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; }
+
+function chair(x, z, rot) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = rot; scene.add(g);
+  mesh(new THREE.BoxGeometry(0.44, 0.05, 0.44), M.orange, 0, 0.46, 0, g);
+  mesh(new THREE.BoxGeometry(0.44, 0.4, 0.04), M.orange, 0, 0.7, -0.2, g).rotation.x = -0.08;
+  for (const [a, b] of [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]]) mesh(cyl(0.015, 0.015, 0.46, 8), M.black, a, 0.23, b, g);
+}
+function table(x, z, seats) {
+  mesh(cyl(0.42, 0.42, 0.04, 40), M.marble, x, 0.75, z);
+  mesh(cyl(0.035, 0.035, 0.72, 12), M.black, x, 0.37, z);
+  mesh(cyl(0.24, 0.26, 0.03, 32), M.black, x, 0.015, z);
+  for (let i = 0; i < seats; i++) { const a = (i / seats) * Math.PI * 2 + Math.PI / 4; chair(x + Math.sin(a) * 0.62, z + Math.cos(a) * 0.62, a + Math.PI); }
+  // pendant lamp
+  mesh(cyl(0.004, 0.004, 0.75, 4), M.black, x, H - 0.375, z).castShadow = false;
+  const shade = mesh(cyl(0.06, 0.2, 0.18, 24, 1), M.black, x, H - 0.84, z); shade.castShadow = false;
+  const bulb = mesh(new THREE.CircleGeometry(0.17, 24), M.glow, x, H - 0.935, z); bulb.rotation.x = Math.PI / 2; bulb.castShadow = false;
+}
+function plant(x, z, s = 1) {
+  mesh(cyl(0.2 * s, 0.15 * s, 0.42 * s, 20), M.pot, x, 0.21 * s, z);
+  const ico = new THREE.IcosahedronGeometry(1, 1);
+  const blobs = [[0, 0.62, 0, 0.2], [0.13, 0.78, 0.06, 0.17], [-0.12, 0.84, -0.05, 0.17], [0.05, 0.98, -0.1, 0.15], [-0.08, 1.06, 0.09, 0.14], [0.1, 1.15, 0.02, 0.12], [-0.02, 1.27, -0.02, 0.1], [0.16, 0.6, -0.1, 0.12], [-0.16, 0.66, 0.1, 0.12]];
+  blobs.forEach(([a, b, c, r], i) => { const m = mesh(ico, i % 2 ? M.leaf : M.leaf2, x + a * s, b * s, z + c * s); m.scale.set(r * s, r * 1.25 * s, r * s); m.rotation.set(i, i * 2, 0); });
+}
+table(-2.7, 1.55, 4); table(0.1, 1.55, 4); table(2.9, 1.55, 3);
+plant(-3.85, 2.45, 1.1); plant(3.85, 2.45, 1.1);
+
+// ---------- equipment (Hassen catalogue models) ----------
+const bz = d => -W / 2 + d / 2 + 0.03;    // back against the kitchen wall
+const LAYOUT = [
+  // kitchen line, back wall
+  ['armoire-2-portes', -3.45, bz(0.8), 0],
+  ['poste-cuisson-hotte', -1.85, bz(0.72), 0],
+  ['table-travail-150', -0.2, bz(0.7), 0],
+  ['lavabo-2bacs', 1.27, bz(0.62), 0],
+  ['etagere-5', 2.55, bz(0.5), 0],
+  ['plonge', 3.7, bz(0.7), 0],
+  // service line, customers in front
+  ['comptoir-led-vitrines-v2', -1.75, -0.75, 0],
+  ['vitrine-marbre-noir', 0.6, -0.75, 0],
+  ['comptoir-marbre-noir-or', 2.25, -0.75, 0],
+  ['frigo-izem-v2', 3.75, -0.55, -Math.PI / 2],
+];
+
+const loader = new GLTFLoader();
+function optimise(root) {
+  // one draw call per material instead of one per face (the catalogue models are built face by face)
+  root.updateMatrixWorld(true);
+  const groups = new Map();
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    const mat = o.material;
+    if (mat.map) mat.map.anisotropy = 8;
+    if (mat.metalness > 0.3) { mat.envMapIntensity = 0.85; mat.roughness = Math.min(mat.roughness, 0.28); }
+    let geo = o.geometry.clone().applyMatrix4(o.matrixWorld);
+    if (geo.index) geo = geo.toNonIndexed();
+    for (const k of Object.keys(geo.attributes)) if (!['position', 'normal', 'uv'].includes(k)) geo.deleteAttribute(k);
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
+    if (!groups.has(mat)) groups.set(mat, []);
+    groups.get(mat).push(geo);
+  });
+  const out = new THREE.Group();
+  for (const [mat, geos] of groups) {
+    const merged = mergeGeometries(geos, false);
+    if (!merged) continue;
+    const m = new THREE.Mesh(merged, mat);
+    const glass = mat.transparent || (mat.opacity ?? 1) < 1;
+    m.castShadow = !glass; m.receiveShadow = true;
+    if (glass) { mat.depthWrite = false; m.renderOrder = 2; }
+    out.add(m);
+  }
+  return out;
+}
+const loads = LAYOUT.map(([name, x, z, ry]) => new Promise(res => {
+  loader.load(MODELS + name + '.glb', gltf => {
+    let obj;
+    try { obj = optimise(gltf.scene); } catch (e) { obj = gltf.scene; obj.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }
+    obj.position.set(x, 0, z); obj.rotation.y = ry; scene.add(obj); res();
+  }, undefined, () => res());
+}));
+
+// ---------- camera motion ----------
+const ELEV = Math.atan2(8.0, 13.2);            // camera pitch
+const A0 = 0.12, AMP = 0.62;                    // swing centre and amplitude (radians)
+const corners = [];
+for (const x of [-L / 2 - T, L / 2 + T]) for (const y of [-0.16, H]) for (const z of [-W / 2 - T, W / 2 + T]) corners.push(new THREE.Vector3(x, y, z));
+const pv = new THREE.Vector3();
+function setCam(ang, dist) {
+  camera.position.set(Math.sin(ang) * Math.cos(ELEV) * dist, Math.sin(ELEV) * dist, Math.cos(ang) * Math.cos(ELEV) * dist).add(target);
+  camera.lookAt(target); camera.updateMatrixWorld();
+}
+function fits(ang, dist, m) {
+  setCam(ang, dist);
+  for (const c of corners) { pv.copy(c).project(camera); if (Math.abs(pv.x) > m || Math.abs(pv.y) > m) return false; }
+  return true;
+}
+let DIST = 15;
+function fit() {
+  const a = innerWidth / innerHeight;
+  camera.aspect = a; camera.fov = 30; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  // smallest distance that keeps the whole shop in frame over the whole swing
+  let need = 0;
+  for (let i = 0; i <= 12; i++) {
+    const ang = STILL ? (parseFloat(Q.get('still')) || 0.38) : A0 + AMP * Math.sin(-Math.PI / 2 + Math.PI * i / 12);
+    let lo = 4, hi = 60;
+    for (let k = 0; k < 22; k++) { const mid = (lo + hi) / 2; if (fits(ang, mid, 0.96)) hi = mid; else lo = mid; }
+    need = Math.max(need, hi);
+    if (STILL) break;
+  }
+  DIST = need;
+}
+addEventListener('resize', fit); fit();
+
+const tmp = new THREE.Vector3();
+function place(t) {
+  const ang = STILL ? (parseFloat(Q.get('still')) || 0.38) : A0 + AMP * Math.sin(t * 0.00018);   // gentle swing around the front
+  setCam(ang, DIST);
+  tmp.copy(camera.position).sub(target).setY(0).normalize();
+  for (const w of walls) w.g.visible = w.n.dot(tmp) < 0.25;
+}
+
+// ---------- render loop: only while visible ----------
+let visible = true, running = false;
+const io = new IntersectionObserver(e => { visible = e[0].isIntersecting; kick(); });
+io.observe(renderer.domElement);
+document.addEventListener('visibilitychange', kick);
+function frame(t) {
+  if (!visible || document.hidden) { running = false; return; }
+  place(t); renderer.render(scene, camera);
+  if (STILL) { running = false; return; }
+  requestAnimationFrame(frame);
+}
+function kick() { if (!running && visible && !document.hidden) { running = true; requestAnimationFrame(frame); } }
+
+Promise.all(loads).then(() => {
+  renderer.compile(scene, camera);
+  place(performance.now()); renderer.render(scene, camera);
+  renderer.domElement.classList.add('on');
+  document.documentElement.dataset.ready = '1';
+  try { parent.postMessage({ type: 'hero3d-ready' }, '*'); } catch (e) {}
+  kick();
+});
+</script>
+</body>
+</html>
