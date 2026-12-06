@@ -133,7 +133,7 @@ $('form').onsubmit=async e=>{
     const tk=await token();
     const r=await fetch(SB+'/functions/v1/meta-send',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({message_id:lastIn.id,text})});
     const j=await r.json().catch(()=>({}));
-    if(!r.ok||j.error){alert('ما تبعثش: '+(j.error||r.status));}
+    if(!r.ok||j.error){if(j.open){try{await navigator.clipboard.writeText(text);}catch(e){} if(!window.open(j.open,'_blank'))location.href=j.open; alert('Meta مازال ما تخلّيش التطبيق يبعث للزبائن.\nالرد تكوپيا ✓ — تحلّت المحادثة في Meta Business Suite: لصق (Ctrl+V) وابعث.');}else alert('ما تبعثش: '+(j.error||r.status));}
     else{$('txt').value='';await load();}
   }catch(e){}
   $('send').disabled=false; $('send').textContent='بعث';
