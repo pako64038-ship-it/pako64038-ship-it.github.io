@@ -118,7 +118,7 @@ function show(){
   }
   const c=$('chat'), atBottom=c.scrollHeight-c.scrollTop-c.clientHeight<80;
   c.innerHTML=h; if(atBottom||c.dataset.k!==cur){c.scrollTop=c.scrollHeight;c.dataset.k=cur;}
-  const can=t.channel==='facebook'||t.channel==='instagram';
+  const can=t.channel==='facebook'||t.channel==='instagram'||t.channel==='whatsapp';
   const lastIn=[...t.list].reverse().find(m=>m.direction!=='out');
   const hrs=lastIn?(Date.now()-new Date(lastIn.created_at))/36e5:99;
   $('txt').disabled=$('send').disabled=$('att').disabled=!can||!lastIn;
