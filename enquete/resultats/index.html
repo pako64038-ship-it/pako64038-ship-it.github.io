@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>نتائج الاستبيان</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f9fd,#0b1726);--card:light-dark(#fff,#12233a);--ink:light-dark(#10223a,#e8f1fa);--mute:light-dark(#4d6178,#9fb3c8);--sky:#4fb3e8;--deep:light-dark(#1d7fb8,#4fb3e8);--acc:#ff7a1a;--line:light-dark(#d6e6f2,#24405f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Tahoma,sans-serif;overflow-x:clip}
+header{background:var(--sky);color:#10223a;padding:24px 16px}
+.wrap{max-width:900px;margin:0 auto}
+h1{font-size:clamp(26px,5vw,38px);line-height:1.15;margin:0}
+main{padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:14px}
+h2{font-size:17px;margin:0 0 10px}
+input,button{font:inherit;min-height:48px;border-radius:10px;font-size:16px}
+input{border:1.5px solid var(--line);padding:0 12px;background:var(--bg);color:var(--ink);width:100%}
+button{border:0;background:var(--acc);color:#fff;font-weight:800;padding:0 18px;cursor:pointer}
+button.sec{background:var(--deep)}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row input{flex:1 1 200px}
+.big{display:flex;gap:24px;flex-wrap:wrap;align-items:baseline}
+.big b{font-size:48px;line-height:1;color:var(--acc)}
+.bar{display:grid;grid-template-columns:minmax(0,10em) minmax(0,1fr) 5.5em;gap:8px;align-items:center;margin:6px 0;font-size:15px}
+.bar div{background:var(--line);height:22px;border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--deep)}
+.bar span{text-align:left;font-variant-numeric:tabular-nums}
+.avg{color:var(--mute);font-size:14px;margin:0 0 6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;font-size:13px;white-space:nowrap}
+th,td{border:1px solid var(--line);padding:4px 8px;text-align:right}
+#err{color:#d33}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:14px}
+.grid section{margin:0}
+</style>
+</head>
+<body>
+<header><div class="wrap"><h1>نتائج الاستبيان: شركات الهاتف النقال</h1></div></header>
+<main class="wrap">
+<section id="login"><h2>دخّل الكود باش تشوف النتائج</h2>
+<form class="row" id="lf"><input id="code" placeholder="الكود" autocomplete="off"><button>شوف النتائج</button></form><p id="err"></p></section>
+<div id="out" hidden>
+<section><div class="big"><div><b id="n">0</b> جواب</div><div id="dates" class="avg"></div></div>
+<div class="row" style="margin-top:12px"><button class="sec" id="csv">تحميل Excel (CSV)</button><button class="sec" id="ref">تحديث</button></div></section>
+<div class="grid" id="charts"></div>
+<section><h2>كل الأجوبة (وحدة بوحدة)</h2><div class="scroll"><table id="tbl"></table></div></section>
+</div>
+</main>
+<script src="../questions.js"></script>
+<script>
+{
+const SB='https://ffrelrupadfuwbzjptio.supabase.co',KEY='sb_publishable_VVUt_vlS0EkvB9XUuZnWdg_eHWmS9N2';
+const Q=window.S.flatMap(s=>s[1]);
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const fmt=t=>new Date(t).toLocaleString('fr-DZ',{dateStyle:'short',timeStyle:'short'});
+let rows=[],code='';
+async function load(){
+ const r=await fetch(SB+'/rest/v1/rpc/enquete_resultats',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({code})});
+ if(!r.ok)throw new Error('code');
+ rows=await r.json();render();
+}
+function render(){
+ const N=rows.length;
+ document.getElementById('n').textContent=N;
+ document.getElementById('dates').textContent=N?`من ${fmt(rows[0].created_at)} حتى ${fmt(rows[N-1].created_at)}`:'مازال حتى جواب';
+ document.getElementById('charts').innerHTML=Q.map(([id,l,t,o],i)=>{
+  const opts=t=='r'?['1','2','3','4','5']:o;
+  const cnt=opts.map(v=>rows.filter(r=>{const a=r.reponses[id];return Array.isArray(a)?a.includes(v):String(a)==v}).length);
+  const avg=t=='r'&&N?(rows.reduce((s,r)=>s+(+r.reponses[id]||0),0)/N).toFixed(2):null;
+  return `<section><h2>${i+1}. ${esc(l)}</h2>${avg?`<p class="avg">المعدل: <b>${avg}</b> / 5</p>`:''}${t=='m'?'<p class="avg">أكثر من جواب ممكن</p>':''}${opts.map((v,k)=>{const p=N?Math.round(cnt[k]/N*100):0;return `<div class="bar"><b>${esc(v)}</b><div><i style="width:${p}%"></i></div><span>${cnt[k]} (${p}%)</span></div>`}).join('')}</section>`}).join('');
+ const cell=v=>esc(Array.isArray(v)?v.join('، '):v??'');
+ document.getElementById('tbl').innerHTML=`<tr><th>#</th><th>التاريخ</th>${Q.map((q,i)=>`<th>${i+1}. ${esc(q[1])}</th>`).join('')}</tr>`+rows.map((r,k)=>`<tr><td>${k+1}</td><td>${esc(fmt(r.created_at))}</td>${Q.map(([id])=>`<td>${cell(r.reponses[id])}</td>`).join('')}</tr>`).join('');
+}
+document.getElementById('lf').addEventListener('submit',async e=>{
+ e.preventDefault();code=document.getElementById('code').value.trim();
+ const er=document.getElementById('err');er.textContent='راه يحمّل...';
+ try{await load();document.getElementById('login').hidden=true;document.getElementById('out').hidden=false;try{sessionStorage.setItem('enq_code',code)}catch(x){}}
+ catch(x){er.textContent='الكود غالط ولّا كاين مشكل في الأنترنت'}
+});
+document.getElementById('ref').addEventListener('click',()=>load().catch(()=>{}));
+document.getElementById('csv').addEventListener('click',()=>{
+ const q=v=>'"'+String(Array.isArray(v)?v.join(' / '):v??'').replace(/"/g,'""')+'"';
+ const lines=[['#','date',...Q.map(x=>x[1])].map(q).join(';'),...rows.map((r,k)=>[k+1,fmt(r.created_at),...Q.map(([id])=>r.reponses[id])].map(q).join(';'))];
+ const blob=new Blob(['﻿'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='resultats_enquete.csv';a.click();
+});
+try{const c=sessionStorage.getItem('enq_code');if(c){document.getElementById('code').value=c;document.getElementById('lf').requestSubmit()}}catch(x){}
+}
+</script>
+</body>
+</html>

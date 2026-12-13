@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>استبيان الهاتف النقال</title>
+<meta name="claude:search" content="استبيان قصير بالعربية على رضا الطلبة على شركات الهاتف النقال. الزائر يجاوب على 19 سؤال اختيار وسلم من 1 لـ 5 ويبعث الجواب. صفحة زرقاء وبيضاء مع شريط تقدم، تشبه Google Forms.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f9fd,#0b1726);--card:light-dark(#fff,#12233a);--ink:light-dark(#10223a,#e8f1fa);--mute:light-dark(#4d6178,#9fb3c8);--sky:#4fb3e8;--deep:light-dark(#1d7fb8,#4fb3e8);--acc:#ff7a1a;--line:light-dark(#d6e6f2,#24405f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Cairo,Tahoma,sans-serif;overflow-x:clip}
+header{background:var(--sky);color:#10223a;padding:28px 16px 64px}
+.wrap{max-width:680px;margin:0 auto}
+h1{font-size:clamp(28px,6vw,42px);line-height:1.15;margin:0 0 8px;font-weight:800}
+header p{margin:0;font-size:17px}
+.bars{display:flex;gap:6px;align-items:flex-end;height:34px;margin-bottom:14px}
+.bars i{display:block;width:9px;background:#10223a;border-radius:2px}
+.prog{position:sticky;top:0;z-index:5;background:var(--bg);padding:10px 16px;border-bottom:1px solid var(--line)}
+.prog div{height:8px;background:var(--line);border-radius:9px;overflow:hidden}
+.prog b{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+.prog span{font-size:13px;color:var(--mute)}
+main{padding:0 16px 40px;margin-top:-40px}
+section{background:var(--card);border-radius:14px;padding:20px;margin-bottom:16px;border:1px solid var(--line)}
+section h2{font-size:15px;color:var(--deep);margin:0 0 4px;font-weight:800}
+.q{padding:14px 0;border-top:1px solid var(--line)}
+.q:first-of-type{border-top:0}
+.q>p{margin:0 0 10px;font-weight:600}
+.q small{color:var(--mute);font-weight:400}
+.q.err>p{color:#d33}
+.q.err>p::after{content:" ← جاوب هنا";font-size:13px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+label.o{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 14px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;flex:1 1 auto}
+label.o:has(input:checked){border-color:var(--deep);background:light-dark(#e6f4fc,#183454)}
+label.o input{width:18px;height:18px;accent-color:var(--deep);margin:0}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.scale label{display:grid;place-items:center;min-height:48px;border:1.5px solid var(--line);border-radius:10px;cursor:pointer;font-weight:800;font-size:18px}
+.scale input{position:absolute;opacity:0}
+.scale label:has(input:checked){background:var(--deep);color:#fff;border-color:var(--deep)}
+.scale label:has(input:focus-visible),label.o:has(input:focus-visible){outline:3px solid var(--acc);outline-offset:2px}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:4px}
+button{font:inherit;font-weight:800;font-size:18px;width:100%;min-height:54px;border:0;border-radius:12px;background:var(--acc);color:#fff;cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button:disabled{opacity:.6}
+.msg{text-align:center;color:var(--mute);font-size:14px;margin-top:10px}
+#done{display:none;text-align:center;padding:48px 20px}
+#done h2{font-size:30px;color:var(--ink);margin:0 0 8px}
+@media(prefers-reduced-motion:reduce){.prog b{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="bars"><i style="height:30%"></i><i style="height:50%"></i><i style="height:72%"></i><i style="height:100%"></i></div>
+<h1>واش راك تشوف الشركة تاع الهاتف تاعك؟</h1>
+<p>استبيان لمقياس تقنيات التحقيق في التسويق. بلا اسم، وياخذ 3 دقايق. يعطيك الصحة!</p>
+</div></header>
+<div class="prog"><div class="wrap"><div><b id="bar"></b></div><span id="cnt"></span></div></div>
+<main class="wrap">
+<form id="f" novalidate></form>
+<div id="done"><section><h2>يعطيك الصحة! ✔</h2><p>الجواب تاعك تبعث. شكراً على وقتك.</p></section></div>
+</main>
+<script src="questions.js"></script>
+<script>
+{
+const S=window.S;
+const Q=S.flatMap(s=>s[1]);let n=0;
+const f=document.getElementById('f');
+const opt=(id,t,v)=>`<label class="o"><input type="${t=='m'?'checkbox':'radio'}" name="${id}" value="${v}">${v}</label>`;
+f.innerHTML=S.map(([t,qs])=>`<section><h2>${t}</h2>${qs.map(([id,l,t,o])=>`<div class="q" id="q-${id}"><p>${++n}. ${l}${t=='m'?' <small>(تقدر تختار أكثر من وحدة)</small>':''}</p>${t=='r'?`<div class="scale">${[1,2,3,4,5].map(v=>`<label><input type="radio" name="${id}" value="${v}">${v}</label>`).join('')}</div><div class="ends"><span>ماشي راضي</span><span>راضي بزاف</span></div>`:`<div class="opts">${o.map(v=>opt(id,t,v)).join('')}</div>`}</div>`).join('')}</section>`).join('')+`<button type="submit" id="go">ابعث الجواب</button><p class="msg" id="msg"></p>`;
+const ans=()=>{const d={};for(const[id,,t]of Q){const v=[...f.querySelectorAll(`[name="${id}"]:checked`)].map(i=>i.value);d[id]=t=='m'?v:(v[0]||'')}return d};
+const filled=d=>Q.filter(([id])=>d[id].length).length;
+const prog=()=>{const k=filled(ans());document.getElementById('bar').style.width=(k/Q.length*100)+'%';document.getElementById('cnt').textContent=`${k} من ${Q.length} سؤال`};
+f.addEventListener('change',e=>{e.target.closest('.q').classList.remove('err');prog()});
+prog();
+const SB='https://ffrelrupadfuwbzjptio.supabase.co',KEY='sb_publishable_VVUt_vlS0EkvB9XUuZnWdg_eHWmS9N2';
+async function save(d){
+ if(!location.hostname.endsWith('github.io'))return'preview';
+ const r=await fetch(SB+'/rest/v1/enquete_operateurs',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json',Prefer:'return=minimal'},body:JSON.stringify({reponses:d})});
+ if(!r.ok)throw new Error(r.status);
+ try{localStorage.setItem('enq_done','1')}catch(e){}
+}
+f.addEventListener('submit',async e=>{
+ e.preventDefault();const d=ans();
+ const miss=Q.filter(([id])=>!d[id].length);
+ f.querySelectorAll('.q').forEach(q=>q.classList.remove('err'));
+ if(miss.length){miss.forEach(([id])=>document.getElementById('q-'+id).classList.add('err'));document.getElementById('q-'+miss[0][0]).scrollIntoView({behavior:'smooth',block:'center'});document.getElementById('msg').textContent=`باقي ${miss.length} سؤال ما جاوبتش عليهم`;return}
+ const b=document.getElementById('go');b.disabled=true;b.textContent='راه يتبعث...';
+ try{const r=await save(d);f.style.display='none';document.getElementById('done').style.display='block';
+  if(r=='preview')document.querySelector('#done p').textContent='نسخة تجريبية: الجواب ما تسجّلش. كي نربطو الموقع بقاعدة البيانات يولي يتسجل.';
+  scrollTo(0,0)}
+ catch(err){b.disabled=false;b.textContent='ابعث الجواب';document.getElementById('msg').textContent='ما تبعثش، عاود جرّب'}
+});
+}
+</script>
+</body>
+</html>
