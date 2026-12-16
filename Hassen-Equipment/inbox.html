@@ -44,6 +44,8 @@ html,body{margin:0;height:100%;background:#121316;color:#f3efe6;font-family:syst
  .head .back{display:block}.b{max-width:85%}
 }
 .embed .side h1 a{display:none}
+.fail{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 14px;background:#2a1d0f;border-top:1px solid #f08a24;font-size:14px}.fail[hidden]{display:none}
+.fail a{background:#f08a24;color:#1a1208;font-weight:700;border-radius:22px;padding:10px 18px;text-decoration:none}
 </style>
 </head>
 <body>
@@ -57,6 +59,7 @@ html,body{margin:0;height:100%;background:#121316;color:#f3efe6;font-family:syst
     <div class="head"><button class="back" id="back">→</button><b id="who">اختار محادثة</b><small id="chn"></small></div>
     <div class="chat" id="chat"><div class="empty">اختار زبون من اليمين باش تشوف الرسائل تاعو.</div></div>
     <div class="note" id="note"></div>
+    <div class="fail" id="fail" hidden><span>Meta ما خلّاتش السيت يبعث هاد الرد.</span><a id="failgo" target="_blank" rel="noopener">كوبي الرد وحلّ Meta</a></div>
     <form class="box" id="form">
       <button type="button" class="att" id="att" title="بعث صورة" disabled>📷</button><input type="file" id="file" accept="image/*" hidden>
       <textarea id="txt" placeholder="اكتب الرد هنا…" disabled></textarea>
@@ -68,7 +71,9 @@ html,body{margin:0;height:100%;background:#121316;color:#f3efe6;font-family:syst
 const SB='https://ffrelrupadfuwbzjptio.supabase.co', KEY='sb_publishable_VVUt_vlS0EkvB9XUuZnWdg_eHWmS9N2', LS='sb-ffrelrupadfuwbzjptio-auth-token';
 const COL={facebook:'#1877F2',instagram:'#E1306C',tiktok:'#111',whatsapp:'#25D366',site:'#f08a24'};
 const LAB={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',whatsapp:'WhatsApp',site:'السيت'};
-let msgs=[], cur=null;
+let msgs=[], cur=null, fail=null;
+// Meta refused the reply: offer a link instead of navigating (Facebook cannot load inside the admin's iframe).
+function showFail(){const on=!!fail&&fail.k===cur;$('fail').hidden=!on;if(on)$('failgo').href=fail.open;}
 const $=id=>document.getElementById(id);
 function err(t){$('err').innerHTML=t?'<div class="err">'+t+'</div>':'';}
 async function token(){
@@ -121,7 +126,7 @@ function show(){
   const can=t.channel==='facebook'||t.channel==='instagram'||t.channel==='whatsapp';
   const lastIn=[...t.list].reverse().find(m=>m.direction!=='out');
   const hrs=lastIn?(Date.now()-new Date(lastIn.created_at))/36e5:99;
-  $('txt').disabled=$('send').disabled=$('att').disabled=!can||!lastIn;
+  $('txt').disabled=$('send').disabled=$('att').disabled=!can||!lastIn; showFail();
   $('note').textContent=!can?'الرد من هنا غير لـ Facebook وInstagram.':(hrs>24?'تنبيه: فاتت 24 ساعة على آخر رسالة تاع الزبون، Meta ممكن ما تخليكش ترد.':'');
 }
 $('form').onsubmit=async e=>{
@@ -133,8 +138,8 @@ $('form').onsubmit=async e=>{
     const tk=await token();
     const r=await fetch(SB+'/functions/v1/meta-send',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+tk,'Content-Type':'application/json'},body:JSON.stringify({message_id:lastIn.id,text})});
     const j=await r.json().catch(()=>({}));
-    if(!r.ok||j.error){if(j.open){try{await navigator.clipboard.writeText(text);}catch(e){} if(!window.open(j.open,'_blank'))location.href=j.open; alert('Meta مازال ما تخلّيش التطبيق يبعث للزبائن.\nالرد تكوپيا ✓ — تحلّت المحادثة في Meta Business Suite: لصق (Ctrl+V) وابعث.');}else alert('ما تبعثش: '+(j.error||r.status));}
-    else{$('txt').value='';await load();}
+    if(!r.ok||j.error){if(j.open){fail={k:t.k,open:j.open,text};showFail();}else alert('ما تبعثش: '+(j.error||r.status));}
+    else{$('txt').value='';fail=null;await load();}
   }catch(e){}
   $('send').disabled=false; $('send').textContent='بعث';
 };
@@ -150,6 +155,7 @@ $('file').onchange=async()=>{const f=$('file').files[0];$('file').value='';if(!f
  }catch(e){}
  $('att').disabled=false;$('att').textContent='📷';};
 $('txt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('form').requestSubmit();}});
+$('failgo').onclick=()=>{try{navigator.clipboard.writeText(fail.text).catch(()=>{});}catch(e){}};
 $('back').onclick=()=>{$('app').classList.remove('open');cur=null;draw();};
 if(/embed/.test(location.search))document.body.classList.add('embed');
 let lastPull=0;
