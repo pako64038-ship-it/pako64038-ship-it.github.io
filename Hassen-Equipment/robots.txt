@@ -1,0 +1,7 @@
+User-Agent: *
+Allow: /
+Disallow: /Hassen-Equipment/admin/
+Disallow: /Hassen-Equipment/panier/
+Disallow: /Hassen-Equipment/inbox.html
+
+Sitemap: https://pako64038-ship-it.github.io/Hassen-Equipment/sitemap.xml
