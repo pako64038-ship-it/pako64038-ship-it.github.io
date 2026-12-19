@@ -32,7 +32,7 @@ const MOBILE = matchMedia('(pointer:coarse)').matches || innerWidth < 700;
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: STILL });
 renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.25 : 1.75));
 renderer.setSize(innerWidth, innerHeight);
-renderer.setClearColor(/^[0-9a-f]{6}$/i.test(Q.get('bg') || '') ? parseInt(Q.get('bg'), 16) : 0xe4e2dd, 1); // ?bg=0b0d10: dark home hero   // same as the home page stage: covers the poster once ready
+renderer.setClearColor(0xe4e2dd, 1);   // same as the home page stage: covers the poster once ready
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.9;
 renderer.shadowMap.enabled = true;
