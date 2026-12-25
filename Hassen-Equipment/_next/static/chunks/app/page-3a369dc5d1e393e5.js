@@ -1,1 +1,1 @@
-(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push([[1931],{},function(n){n.O(0,[9762,7879,7648,4932,6516,4669,2971,2117,1744],function(){return n(n.s=4669)}),_N_E=n.O()}]);
+(function(){var q=new URLSearchParams(location.search),n=+q.get("n");if(Date.now()-n<20000)return;q.set("n",Date.now());location.replace("/Hassen-Equipment/showroom-3d/?"+q)})()
